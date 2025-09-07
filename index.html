@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Customer Packing Slip — Aviro</title>
+<style>
+  :root{
+    --brand:#cc0000; --ink:#111; --line:#000; --muted:#666; --bg:#fff; --pad:10px; --gap:12px;
+    --field-size:16px;          /* on-screen input text size */
+    --print-field-size:10pt;    /* printed field text size (shrunk slightly) */
+    font-family: Arial, sans-serif;
+  }
+  *{ box-sizing:border-box; }
+  html, body { margin:0; padding:0; }
+  body { background:#fff; color:var(--ink); overflow-x:hidden; }
+
+  .page{ max-width:1100px; margin:16px auto; background:#fff; padding:20px; border:1px solid #e0e0e0; }
+
+  .brandbar{ display:flex; align-items:center; justify-content:space-between; border:2px solid var(--brand); padding:14px; }
+  .brand h1{ margin:0; font-size:20px; letter-spacing:.5px; }
+  .brand small{ color:var(--muted); }
+  .title{ text-align:right; }
+  .title .big{ font-size:26px; font-weight:700; color:var(--brand); margin:0; }
+  .title .small{ font-size:12px; color:var(--muted); }
+
+  .notice{ border:1px dashed var(--brand); padding:10px; margin-top:12px; font-size:12px; background:#fff8f8; }
+
+  .actions{ display:flex; gap:8px; margin:14px 0 0; flex-wrap:wrap; }
+  .btn{ border:1px solid var(--brand); background:#fff; color:var(--brand); padding:8px 12px; cursor:pointer; border-radius:6px; font:inherit; }
+  .btn.primary{ background:var(--brand); color:#fff; }
+  .btn:active{ transform:translateY(1px); }
+
+  .grid-3{ display:grid; grid-template-columns: repeat(3, 1fr); gap:var(--gap); margin-top:var(--gap); min-width:0; }
+  .grid-2{ display:grid; grid-template-columns: repeat(2, 1fr); gap:var(--gap); margin-top:var(--gap); min-width:0; }
+  .box{ border:1px solid var(--line); padding:var(--pad); background:#fff; max-width:100%; }
+  label.small{ display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+  .req:after{ content:" *"; color:var(--brand); font-weight:700; }
+
+  input[type="text"], input[type="date"], input[type="number"], input[type="email"], input[type="tel"], textarea, select{
+    width:100%; border:1px solid #000; padding:7px; font:inherit; font-size:var(--field-size);
+  }
+  input[readonly]{ background:#f9f9f9; }
+  textarea{ min-height:70px; resize:vertical; }
+
+  table{ width:100%; border-collapse:collapse; max-width:100%; }
+  th, td{ border:1px solid #000; padding:6px; vertical-align:top; }
+  th{ background:#f2f2f2; text-align:left; }
+  td.actions{ text-align:center; }
+
+  .foot{ display:grid; grid-template-columns: 1fr 1fr; gap:var(--gap); margin-top:var(--gap); min-width:0; }
+  .sigline{ border-bottom:1px solid #000; height:28px; }
+
+  .invalid { outline:2px solid var(--brand); }
+  .page, .box, table, th, td { overflow-wrap:anywhere; }
+
+  /* --------- Print-safe field replacements --------- */
+  .print-field {
+    box-sizing: border-box;
+    display: block;
+    border: 1px solid #000;
+    padding: 7px;
+    background: #fff;
+
+    /* Safe wrapping */
+    white-space: pre-wrap;     /* preserve user line breaks */
+    word-break: break-word;    /* break long words */
+    overflow-wrap: anywhere;   /* force wrap even in long strings */
+    line-height: 1.3;
+    font: inherit;
+    font-size: var(--print-field-size); /* slightly smaller */
+    width: 100%;
+    min-height: 1em;           /* ensures no collapse */
+  }
+  .print-field.print-id {
+    font-size: 9pt;            /* Slip ID a bit smaller */
+    word-break: break-all;     /* break anywhere if needed */
+  }
+
+  @media print{
+    .actions{ display:none!important; }
+    input, textarea, select{ border:none; font-size:var(--print-field-size); }
+    .page{ border:none; margin:0; padding:0; }
+    .notice{ border:none; background:#fff; }
+  }
+</style>
+</head>
+<body>
+  <div class="page" id="slipRoot">
+
+    <!-- Header / Branding -->
+    <div class="brandbar">
+      <div class="brand">
+        <h1>AVIRO INDUSTRIAL SOLUTIONS</h1>
+        <small>+1(832) 858-6232 • service@aviroindustrialsolutions.com</small>
+      </div>
+      <div class="title">
+        <p class="big">CUSTOMER PACKING SLIP</p>
+        <p class="small">Generated: <span id="genTime"></span></p>
+      </div>
+    </div>
+
+    <div class="notice">
+      Please complete this slip and include it inside the box. Fields marked with <b>*</b> are required.
+      If Aviro has issued you an RMA #, please include it below.
+    </div>
+
+    <div class="actions">
+      <button class="btn primary" type="button" onclick="printSlip()">Print / Save as PDF</button>
+      <button class="btn" type="button" onclick="clearForm()">Clear</button>
+    </div>
+
+    <!-- Slip meta -->
+    <div class="grid-3">
+      <div class="box">
+        <label class="small">Customer Slip ID (auto)</label>
+        <input type="text" id="ps" readonly>
+      </div>
+      <div class="box">
+        <label class="small">Related Sales Order #</label>
+        <input type="text" id="so" placeholder="">
+      </div>
+      <div class="box">
+        <label class="small">Customer PO #</label>
+        <input type="text" id="po">
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <div class="box">
+        <label class="small">RMA # (if issued)</label>
+        <input type="text" id="rma" placeholder="Provided by Aviro if required">
+      </div>
+      <div class="box">
+        <label class="small req">Ship Date</label>
+        <input type="date" id="ship_date" required>
+      </div>
+      <div class="box">
+        <label class="small req">Ship Via / Carrier</label>
+        <input type="text" id="ship_via" placeholder="FedEx / UPS / LTL" required>
+      </div>
+    </div>
+
+    <!-- Customer info -->
+    <div class="grid-2">
+      <div class="box">
+        <label class="small req">Company / Contact</label>
+        <input type="text" id="bill_name" placeholder="Company / Contact Name" required>
+        <div class="grid-2" style="margin-top:6px">
+          <input type="tel" id="bill_phone" placeholder="Phone" required>
+          <input type="email" id="bill_email" placeholder="Email" required>
+        </div>
+        <input type="text" id="bill_addr1" placeholder="Address line 1" style="margin-top:6px" required>
+        <input type="text" id="bill_addr2" placeholder="Address line 2" style="margin-top:6px">
+        <div class="grid-3" style="margin-top:6px">
+          <input type="text" id="bill_city" placeholder="City" required>
+          <input type="text" id="bill_state" placeholder="State" required>
+          <input type="text" id="bill_zip" placeholder="ZIP" required>
+        </div>
+      </div>
+
+      <div class="box">
+        <label class="small">Ship To (if different)</label>
+        <input type="text" id="ship_name" placeholder="Company / Contact">
+        <input type="text" id="ship_addr1" placeholder="Address line 1" style="margin-top:6px">
+        <input type="text" id="ship_addr2" placeholder="Address line 2" style="margin-top:6px">
+        <div class="grid-3" style="margin-top:6px">
+          <input type="text" id="ship_city" placeholder="City">
+          <input type="text" id="ship_state" placeholder="State">
+          <input type="text" id="ship_zip" placeholder="ZIP">
+        </div>
+        <div class="grid-2" style="margin-top:6px">
+          <input type="tel" id="ship_phone" placeholder="Phone">
+          <input type="email" id="ship_email" placeholder="Email">
+        </div>
+      </div>
+    </div>
+
+    <!-- Items -->
+    <div class="box" style="margin-top:var(--gap)">
+      <label class="small" style="display:block;margin-bottom:6px;">Items Shipped (no pricing)</label>
+      <table id="itemTable">
+        <thead>
+          <tr>
+            <th style="width:44px;">#</th>
+            <th class="req">Item / Description</th>
+            <th style="width:90px;">UOM</th>
+            <th style="width:110px;" class="req">Qty Shipped</th>
+            <th style="width:160px;">Serial / Notes</th>
+            <th style="width:44px;"></th>
+          </tr>
+        </thead>
+        <tbody id="items"></tbody>
+      </table>
+      <div class="actions" style="margin-top:8px;">
+        <button class="btn" type="button" onclick="addRow()">Add Line</button>
+        <button class="btn" type="button" onclick="clearLines()">Clear Lines</button>
+      </div>
+    </div>
+
+    <!-- Notes -->
+    <div class="grid-2" style="margin-top:var(--gap)">
+      <div class="box">
+        <label class="small">Packing Notes</label>
+        <textarea id="notes"></textarea>
+      </div>
+      <div class="box">
+        <label class="small">Receiver Notes</label>
+        <textarea id="recv_notes"></textarea>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="foot">
+      <div class="box">
+        <div style="font-size:12px;color:#333;margin-bottom:6px;">Packed By (Name &amp; Date)</div>
+        <div class="sigline"></div>
+      </div>
+      <div class="box">
+        <div style="font-size:12px;color:#333;margin-bottom:6px;">Received By (Name &amp; Date)</div>
+        <div class="sigline"></div>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+  const $ = (s)=>document.querySelector(s);
+  const $$ = (s)=>Array.from(document.querySelectorAll(s));
+
+  function genSlipId(){
+    const d = new Date();
+    const pad = (n)=> String(n).padStart(2,'0');
+    const stamp = d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'-'+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds());
+    const rand = Math.random().toString(36).slice(2,6).toUpperCase();
+    return `AV-CS-${stamp}-${rand}`;
+  }
+
+  function applyQueryPrefill(){
+    const p = new URLSearchParams(location.search);
+    const map = { ps:'slip', bill_name:'company', ship_via:'carrier', so:'so', po:'po', rma:'rma' };
+    for (const [id,key] of Object.entries(map)){
+      if (p.has(key) && document.getElementById(id)) document.getElementById(id).value = p.get(key);
+    }
+  }
+
+  function timestamp(){
+    const d = new Date();
+    $('#genTime').textContent = d.toLocaleString();
+    if (!$('#ship_date').value) $('#ship_date').valueAsDate = d;
+    applyQueryPrefill();
+    if (!$('#ps').value) $('#ps').value = genSlipId();
+  }
+
+  function addRow(data={}){
+    const tbody = $('#items');
+    const idx = tbody.children.length + 1;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td style="text-align:center">${idx}</td>
+      <td><input type="text" class="desc" placeholder="SKU / Description" required value="${data.desc||''}"></td>
+      <td><input type="text" class="uom" placeholder="ea / set / box" value="${data.uom||''}"></td>
+      <td><input type="number" class="qship" step="0.01" min="0" required value="${data.qship||''}"></td>
+      <td><input type="text" class="lot" placeholder="Serial / Notes" value="${data.lot||''}"></td>
+      <td class="actions"><button class="btn" type="button" onclick="delRow(this)">×</button></td>
+    `;
+    tbody.appendChild(tr);
+    tr.querySelectorAll('input[required]').forEach(el=>{
+      el.addEventListener('input', ()=> el.classList.remove('invalid'));
+      el.addEventListener('change', ()=> el.classList.remove('invalid'));
+    });
+  }
+
+  function delRow(btn){ btn.closest('tr').remove(); renumber(); }
+  function renumber(){ $$('#items tr').forEach((tr,i)=> tr.children[0].textContent = i+1); }
+  function clearLines(){ if(confirm('Remove all item lines?')){ $('#items').innerHTML=''; addRow(); } }
+
+  function clearForm(){
+    if(!confirm('Clear all fields?')) return;
+    $$('input[type="text"], input[type="date"], input[type="number"], input[type="email"], input[type="tel"], textarea').forEach(el=>{
+      if(el.id === 'ps') return; el.value=''; el.classList.remove('invalid');
+    });
+    $('#items').innerHTML=''; addRow(); timestamp();
+  }
+
+  document.addEventListener('input', (e)=>{
+    if (e.target.matches('[required]')) e.target.classList.remove('invalid');
+  });
+  document.addEventListener('change', (e)=>{
+    if (e.target.matches('[required]')) e.target.classList.remove('invalid');
+  });
+
+  function resetValidationHighlights(){ $$('.invalid').forEach(el=>el.classList.remove('invalid')); }
+
+  function checkRequired(){
+    resetValidationHighlights();
+
+    let ok = true, firstInvalid = null;
+    const requiredSelectors = [
+      '#ship_date','#ship_via','#bill_name','#bill_phone','#bill_email',
+      '#bill_addr1','#bill_city','#bill_state','#bill_zip'
+    ];
+
+    requiredSelectors.forEach(sel=>{
+      const el = document.querySelector(sel);
+      if (el && (!el.value || !el.value.trim())){
+        ok = false; el.classList.add('invalid'); if(!firstInvalid) firstInvalid = el;
+      }
+      if (el && el.type === 'email' && el.value && !el.checkValidity()){
+        ok = false; el.classList.add('invalid'); if(!firstInvalid) firstInvalid = el;
+      }
+    });
+
+    $$('#items .desc[required], #items .qship[required]').forEach(el=>{
+      if (!el.value || !el.value.trim()){
+        ok = false; el.classList.add('invalid'); if(!firstInvalid) firstInvalid = el;
+      }
+    });
+
+    if (!ok){
+      alert('Please complete the required fields before continuing.');
+      if (firstInvalid){
+        firstInvalid.focus();
+        firstInvalid.scrollIntoView({behavior:'smooth', block:'center'});
+      }
+    }
+    return ok;
+  }
+
+  function printSlip(){
+    if (!checkRequired()) return;
+
+    const root = document.getElementById('slipRoot');
+    const clone = root.cloneNode(true);
+
+    const origFields  = root.querySelectorAll('input, textarea, select');
+    const cloneFields = clone.querySelectorAll('input, textarea, select');
+
+    origFields.forEach((orig, i) => {
+      const c = cloneFields[i]; if (!c) return;
+
+      let val = '';
+      if (orig.tagName === 'SELECT') {
+        const opt = orig.options[orig.selectedIndex];
+        val = (opt && opt.text) ? opt.text : (orig.value || '');
+      } else if (orig.type === 'checkbox' || orig.type === 'radio') {
+        val = orig.checked ? '✓' : '';
+      } else {
+        val = orig.value || '';
+      }
+
+      const box = document.createElement('div');
+      const classes = ['print-field'];
+      if (orig.id === 'ps') classes.push('print-id');
+      box.className = classes.join(' ');
+      box.textContent = val;
+
+      const h = parseFloat(getComputedStyle(orig).height);
+      if (!isNaN(h) && h > 0) box.style.minHeight = h + 'px';
+
+      c.replaceWith(box);
+    });
+
+    const css = document.querySelector('style').innerHTML + `
+      .actions{ display:none!important; }
+    `;
+
+    const iframe = document.createElement('iframe');
+    Object.assign(iframe.style, {
+      position:'fixed', right:'0', bottom:'0', width:'0', height:'0', border:'0', visibility:'hidden'
+    });
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(`<!doctype html>
+<html><head><meta charset="utf-8"><title>${document.title}</title>
+<style>${css}
+.page{border:none;margin:0;padding:20px;}
+@media print{.page{border:none;margin:0;padding:0}}
+</style></head><body>${clone.outerHTML}</body></html>`);
+    doc.close();
+
+    try { iframe.contentWindow.focus(); iframe.contentWindow.print(); }
+    catch(e) { window.print(); }
+    setTimeout(() => document.body.removeChild(iframe), 1500);
+  }
+
+  timestamp(); addRow();
+</script>
+</body>
+</html>
